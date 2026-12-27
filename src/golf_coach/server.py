@@ -307,7 +307,7 @@ async def _tm_sessions(
 async def _tm_session(activity_id: str) -> dict[str, Any]:
     """One activity in full by id — shot-level launch metrics / scorecard."""
     data = await _run(queries.GET_SESSION, {"id": activity_id})
-    node = data.get("node")
+    node = queries.session_node(data)
     if not node:
         raise ValueError(f"No activity found for id {activity_id!r}.")
     return node
@@ -317,9 +317,11 @@ async def _tm_rounds(
     skip: int = 0, take: int = 20, completed: bool | None = True
 ) -> dict[str, Any]:
     """Course rounds (scorecards): per-hole scores + round `stat` aggregates."""
-    data = await _run(
-        queries.COURSE_ROUNDS, {"skip": skip, "take": take, "completed": completed}
-    )
+    page = {"skip": skip, "take": take}
+    if completed is None:
+        data = await _run(queries.ALL_COURSE_ROUNDS, page)
+    else:
+        data = await _run(queries.COURSE_ROUNDS, {**page, "completed": completed})
     return {"scorecards": (data.get("me") or {}).get("scorecards") or []}
 
 
@@ -370,10 +372,13 @@ async def trackman(
       totalCount + a page of item summaries. Use `session` with an item's id for
       full detail.
     - `session` (needs `activity_id`): one activity in full, with shot-level launch
-      metrics (RANGE_PRACTICE strokes) or the scorecard (COURSE_PLAY).
+      metrics (RANGE_PRACTICE strokes) or the scorecard (COURSE_PLAY), including
+      `otherPlayersScorecards` as in `rounds`.
     - `rounds` (`skip`/`take` default 20, `completed`): course rounds (scorecards) —
-      per-hole scores and round `stat` aggregates. `completed=None` returns all
-      rounds regardless of completion state.
+      per-hole scores and round `stat` aggregates. `otherPlayersScorecards` holds
+      the people the user played that round with: name, totals, and score and
+      putts per hole. `completed=None` returns all rounds regardless of
+      completion state.
     - `clubs` (`include_retired`): per-club gapping and dispersion ("My Bag" /
       Find My Distance) — the source for gapping analysis.
     - `summary` (`time_from`/`time_to`, `skip`/`take` default 50): activity counts
@@ -418,7 +423,7 @@ async def trackman(
 async def _analysis_analyze(activity_id: str) -> dict[str, Any]:
     from . import analysis, session_store
 
-    node = (await _run(queries.GET_SESSION, {"id": activity_id})).get("node") or {}
+    node = queries.session_node(await _run(queries.GET_SESSION, {"id": activity_id}))
     if not node:
         return {"error": f"no session found for id {activity_id}"}
 

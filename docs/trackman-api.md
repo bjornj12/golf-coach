@@ -127,6 +127,18 @@ curve, hangTime, distanceFromPin, targetDistance, …`
 **Scorecard**: `id, createdAt, startedAt, finishedAt, course, par,
 numberOfHolesPlayed, isCompleted, grossScore, netScore, toPar, outScore,
 inScore, courseHcp, teeName, isInHcp, holes: ScorecardHole[], stat: ScorecardStat`.
+**Other players in a shared round** (found 2026-12-27): `scorecards` returns only
+the signed-in user's own card, but each `Scorecard` also has
+`otherPlayersScorecards(includeCurrentPlayer)`, `playersScorecards(…,
+scoringFormat)` and `participants`, with every hole. The portal's own scorecard
+page uses `playersScorecards` on `node(id: <scorecardId>)`. Golf Coach reads
+scores only; the same cards also carry the other players' shots, videos and
+contact fields, which it deliberately does not request.
+
+**`time` is not the same type everywhere**: `RangeStroke.time` is `DateTime`,
+`Stroke.time` is `DateTime!`. Selecting both in one query under one name fails
+validation ("Fields `time` conflict…"), so `GET_SESSION` aliases the range one.
+
 **ScorecardHole**: `holeNumber, par, strokeIndex, distance, grossScore, netScore,
 putts, greenInRegulation, hcpStrokes, shots: ScorecardShot[]`.
 **ScorecardShot**: `shotNumber, club, total, launchLie, finalLie, shotResult,
