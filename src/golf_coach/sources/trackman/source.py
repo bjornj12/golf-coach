@@ -360,8 +360,8 @@ class TrackmanSource:
 
         enriched: list[Session] = []
         for item in candidates:
-            node = await self._fetch(queries.GET_SESSION, {"id": item.get("id")})
-            detail = node.get("node") or {}
+            data = await self._fetch(queries.GET_SESSION, {"id": item.get("id")})
+            detail = queries.session_node(data)
             if not detail:
                 continue
             # Belt-and-suspenders: a course-play node carries a `scorecard`, so

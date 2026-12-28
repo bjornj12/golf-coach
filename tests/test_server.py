@@ -134,6 +134,30 @@ async def test_get_session_course_play_shots(patch_transport):
     assert shot["measurement"]["smashFactor"] == 1.48
 
 
+async def test_range_session_strokes_keep_their_time(patch_transport):
+    """The query aliases range stroke times; the tool must still return `time`."""
+    patch_transport({"node": {
+        "__typename": "RangePracticeActivity",
+        "strokes": [{"rangeTime": "2026-06-01T10:00:00Z", "club": "IRON7"}],
+    }})
+    result = await server.trackman(action="session", activity_id="a1")
+    assert result["strokes"] == [{"time": "2026-06-01T10:00:00Z", "club": "IRON7"}]
+
+
+async def test_rounds_return_other_players(patch_transport):
+    patch_transport({"me": {"scorecards": [{
+        "id": "s1", "grossScore": 90,
+        "otherPlayersScorecards": [
+            {"player": {"name": "Player Two"}, "grossScore": 95,
+             "holes": [{"holeNumber": 1, "grossScore": 5, "putts": 2}]},
+        ],
+    }]}})
+    result = await server.trackman(action="rounds")
+    other = result["scorecards"][0]["otherPlayersScorecards"][0]
+    assert other["player"]["name"] == "Player Two"
+    assert other["holes"][0]["grossScore"] == 5
+
+
 async def test_get_activity_summary(patch_transport):
     patch_transport({"me": {"activitySummary": {
         "totalCount": 2,
@@ -178,7 +202,8 @@ async def test_trackman_rounds_completed_none_is_valid(capture_variables):
          "stat": {"greenInRegulation": 7, "numberOfPutts": 31}},
     ]}})
     result = await server.trackman(action="rounds", completed=None)
-    assert captured["variables"]["completed"] is None
+    # Trackman reads a null or unset `completed` as "unfinished only".
+    assert "completed" not in captured["variables"]
     assert result["scorecards"][0]["stat"]["numberOfPutts"] == 31
 
 

@@ -4,6 +4,34 @@ All queries hang off the `me` root (the signed-in user). Field names are taken
 verbatim from introspection — see docs/trackman-api.md.
 """
 
+from typing import Any
+
+# --- The other players in a shared round -----------------------------------
+# Selected on a Scorecard. Trackman returns the signed-in user's own scorecard by
+# default; the people they played with hang off it. Scores only: no contact
+# details, account ids or shot measurements of another player. Kept small because
+# a page of 20 rounds carries up to three of these per round.
+_OTHER_PLAYERS = """
+      otherPlayersScorecards(includeCurrentPlayer: false) {
+        player { name courseHcp tee }
+        grossScore netScore toPar outScore inScore numberOfHolesPlayed isCompleted
+        holes { holeNumber grossScore putts }
+      }
+"""
+
+
+def session_node(data: dict[str, Any]) -> dict[str, Any]:
+    """The activity from a GET_SESSION response, with every stroke's `time` back.
+
+    GET_SESSION has to alias the range strokes' `time` (see there); callers
+    should not have to know that.
+    """
+    node: dict[str, Any] = data.get("node") or {}
+    for stroke in node.get("strokes") or []:
+        if "rangeTime" in stroke:
+            stroke["time"] = stroke.pop("rangeTime")
+    return node
+
 # --- Profile + current handicap -------------------------------------------
 PROFILE = """
 query Profile {
@@ -71,6 +99,9 @@ query ListSessions(
 
 # --- One activity in full --------------------------------------------------
 # Uses node(id:) so any activity kind resolves; inline fragments pull detail.
+# `RangeStroke.time` is `DateTime` but `Stroke.time` is `DateTime!`, and GraphQL
+# rejects one query selecting both under the same name, so the range fragments
+# alias theirs to `rangeTime`. Read the response through `session_node()`.
 GET_SESSION = """
 query GetSession($id: ID!) {
   node(id: $id) {
@@ -80,7 +111,7 @@ query GetSession($id: ID!) {
       id time kind numberOfStrokes clubs
       location { name }
       strokes {
-        time club bayName teePosition targetPosition
+        rangeTime: time club bayName teePosition targetPosition
         measurement {
           ballSpeed carry total carrySide totalSide
           launchAngle launchDirection landingAngle maxHeight
@@ -92,7 +123,7 @@ query GetSession($id: ID!) {
       id time kind numberOfStrokes clubs
       location { name }
       strokes {
-        time club
+        rangeTime: time club
         measurement {
           ballSpeed carry total carrySide totalSide
           launchAngle launchDirection landingAngle ballSpin spinAxis curve
@@ -184,6 +215,7 @@ query GetSession($id: ID!) {
             }
           }
         }
+""" + _OTHER_PLAYERS + """
       }
     }
   }
@@ -209,10 +241,17 @@ query CourseRounds($skip: Int, $take: Int, $completed: Boolean) {
         holeNumber par strokeIndex distance grossScore netScore
         putts greenInRegulation hcpStrokes
       }
+""" + _OTHER_PLAYERS + """
     }
   }
 }
 """
+
+# Every round, finished or not. The argument has to be absent: Trackman reads
+# `completed: null`, and a declared but unset variable, as "unfinished only".
+ALL_COURSE_ROUNDS = COURSE_ROUNDS.replace(", $completed: Boolean", "").replace(
+    ", completed: $completed", ""
+)
 
 # --- Club gapping / dispersion --------------------------------------------
 CLUB_STATS = """
